@@ -422,18 +422,22 @@ What a page may do on the bus is its dimos.yaml's `zenoh:` section (above), enfo
 access control: from spec v1.2 on, a file without one gets nothing, and a file at v1.1 or lower gets subscribe, publish,
 `get`, queryables and liveliness on any key.
 
-A page calls a dimos module's `@rpc` with [dim-app](https://github.com/dimensionalOS/ddtk)'s `app.call` (v0.27.0+):
-`await app.call("Navigator.plan_to", { x: 1.5 })`, the name `"<instance id>.<method>"`, args as an array or kwargs as an
-object. It is what dimos modules send each other: a zenoh query on `dimos/rpc/<instance id>/<method>` with the CBOR of
-`[args, kwargs]`, so the page needs a read rule for it, listing exact methods (a key covers every method under it, `stop`
-included). A failed call rejects with a `DimRpcError` (`code`: `exception`, `no_answer` or `bad_reply`). A server, or a
-caller that wants JSON, uses the dimos gateway's `POST /gateways/dimos/active/modules/{id}/rpcs/{name}` `{args, kwargs}`.
+A page calls a dimos module's `@rpc` with [dim-app](https://github.com/dimensionalOS/ddtk)'s `app.call` (v0.27.1+):
+`await app.call("Navigator.plan_to", { x: 1.5 })`, the name `"<instance name>.<method>"` (the module's class name, or
+a namespaced instance's name such as `robot0/navigator`), args as an array or kwargs as an object. It is what dimos
+modules send each other: a zenoh query on `dimos/rpc/runs/<random hex>/modules/<instance name>/<method>` with the CBOR
+of `[args, kwargs]`. The hex is new each run, so dim-app asks the run's Coordinator (`dimos/rpc/Coordinator/list_modules`)
+for the address, and the page's read rule has to grant all of `dimos/rpc/**`, which covers every method of every module
+(`stop` included). In the gateway's module listing, an id `robot0:navigator` is the instance name `robot0/navigator`; an
+un-namespaced id is the lowercase class, so use the listing's `class` for it. A failed call rejects with a
+`DimRpcError` (`code`: `exception`, `no_answer` or `bad_reply`). A server, or a caller that wants JSON, uses the dimos
+gateway's `POST /gateways/dimos/active/modules/{id}/rpcs/{name}` `{args, kwargs}`.
 
 ```yaml
 zenoh:
     default_permission: deny
     read:
-        - { id: rpc, messages: [query, reply], key_exprs: ["dimos/rpc/Navigator/plan_to"], permission: allow }
+        - { id: rpc, messages: [query, reply], key_exprs: ["dimos/rpc/**"], permission: allow }
 ```
 
 ## Backend → page: events over zenoh
