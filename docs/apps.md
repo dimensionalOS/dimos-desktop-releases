@@ -162,7 +162,8 @@ only at launch.
 `default_permission` (`allow` or `deny`) plus `read:` (what may reach the page) and `write:` (what the page may send
 out), each a list of rules of `{id, messages, key_exprs, permission}`, decided the way zenoh decides them. `messages`
 are zenoh's kinds — `put`, `delete`, `declare_subscriber`, `query`, `declare_queryable`, `reply`, `liveliness_token`,
-`declare_liveliness_subscriber`, `liveliness_query` — and `key_exprs` are key expressions under the app's namespace.
+`declare_liveliness_subscriber`, `liveliness_query` — and `key_exprs` are key expressions, as they are on the bus (no
+prefix is added).
 
 ```yaml
 zenoh:
@@ -420,6 +421,20 @@ Topic names and encodings: zenoh-gateway's SPEC.md, and `zenoh.encodings` lists 
 What a page may do on the bus is its dimos.yaml's `zenoh:` section (above), enforced by the gateway as zenoh's own
 access control: from spec v1.2 on, a file without one gets nothing, and a file at v1.1 or lower gets subscribe, publish,
 `get`, queryables and liveliness on any key.
+
+A page calls a dimos module's `@rpc` with [dim-app](https://github.com/dimensionalOS/ddtk)'s `app.call` (v0.27.0+):
+`await app.call("Navigator.plan_to", { x: 1.5 })`, the name `"<instance id>.<method>"`, args as an array or kwargs as an
+object. It is what dimos modules send each other: a zenoh query on `dimos/rpc/<instance id>/<method>` with the CBOR of
+`[args, kwargs]`, so the page needs a read rule for it, listing exact methods (a key covers every method under it, `stop`
+included). A failed call rejects with a `DimRpcError` (`code`: `exception`, `no_answer` or `bad_reply`). A server, or a
+caller that wants JSON, uses the dimos gateway's `POST /gateways/dimos/active/modules/{id}/rpcs/{name}` `{args, kwargs}`.
+
+```yaml
+zenoh:
+    default_permission: deny
+    read:
+        - { id: rpc, messages: [query, reply], key_exprs: ["dimos/rpc/Navigator/plan_to"], permission: allow }
+```
 
 ## Backend → page: events over zenoh
 
