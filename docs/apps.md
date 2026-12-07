@@ -422,12 +422,12 @@ What a page may do on the bus is its dimos.yaml's `zenoh:` section (above), enfo
 access control: from spec v1.2 on, a file without one gets nothing, and a file at v1.1 or lower gets subscribe, publish,
 `get`, queryables and liveliness on any key.
 
-A page calls a dimos module's `@rpc` with [dim-app](https://github.com/dimensionalOS/ddtk)'s `app.call` (v0.27.1+):
+A page calls a dimos module's `@rpc` with [dim-app](https://github.com/dimensionalOS/ddtk)'s `app.call` (v0.27.2+):
 `await app.call("Navigator.plan_to", { x: 1.5 })`, the name `"<instance name>.<method>"` (the module's class name, or
 a namespaced instance's name such as `robot0/navigator`), args as an array or kwargs as an object. It is what dimos
 modules send each other: a zenoh query on `dimos/rpc/runs/<random hex>/modules/<instance name>/<method>` with the CBOR
-of `[args, kwargs]`. The hex is new each run, so dim-app asks the run's Coordinator (`dimos/rpc/Coordinator/list_modules`)
-for the address, and the page's read rule has to grant all of `dimos/rpc/**`, which covers every method of every module
+of `[args, kwargs]` (a hosted run's at `runs/<run id>/hosts/<host>/modules/...`). The hex is new each run, so dim-app
+asks the Coordinators (`list_modules`) for the address, and the page's read rule has to grant all of `dimos/rpc/**`, which covers every method of every module
 (`stop` included). In the gateway's module listing, an id `robot0:navigator` is the instance name `robot0/navigator`; an
 un-namespaced id is the lowercase class, so use the listing's `class` for it. A failed call rejects with a
 `DimRpcError` (`code`: `exception`, `no_answer` or `bad_reply`). A server, or a caller that wants JSON, uses the dimos
