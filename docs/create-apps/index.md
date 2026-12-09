@@ -44,6 +44,89 @@ Just push a `vX.Y.Z` github tag for people to see that you updated your app.
 - Notifications, opening apps, Desktop events? The [desktop gateway](../how-to.md).
 - Want Desktop's agent to call your app? The agentic gateway ([agent.md](../agent.md)): list your endpoints under
   `provides:` (see [Offer an API](#4-offer-an-api)).
+- Call a module's `@rpc` (`go_to`, `dock`, ...)? See [Calling module RPCs](#calling-module-rpcs).
+
+### Calling module RPCs
+
+**1. List them.** `GET /gateways/dimos/active/modules` lists the running modules, each with its `id`, `class` and
+`rpcs`. One module's RPCs:
+
+```sh
+curl http://127.0.0.1:5555/gateways/dimos/active/modules/mlsplannernative/rpcs
+```
+
+```json
+{
+    "rpcs": [
+        {
+            "name": "go_to",
+            "module": "mlsplannernative",
+            "doc": "Start driving to a pose and return the goal's stamp at once. ...",
+            "params": [
+                { "name": "pose", "type": "PoseStamped", "default": null, "required": true, "choices": null },
+                { "name": "face_heading", "type": "bool", "default": "False", "required": false, "choices": null }
+            ],
+            "return_type": "Time",
+            "skill": false
+        },
+        { "name": "stop_navigation", "module": "mlsplannernative", "doc": "...", "params": [], "return_type": "None", "skill": false }
+    ]
+}
+```
+
+An `id` like `front_lidar:airy` is a namespaced instance; a plain `id` (`mlsplannernative`) is the lowercased class.
+
+**2. Call one from a page** with dim-app v0.27.2+. The name is `"<instance name>.<method>"`: the listing's `class`
+(`MLSPlannerNative`), or for a namespaced `id` the instance name with a `/` (`front_lidar/airy`). Args are an array, or
+kwargs as an object; a plain object becomes the message type the signature names (`rpcMsg()`/`ndarray()` where it
+doesn't):
+
+```js
+import { DimApp, DimRpcError } from "https://esm.sh/gh/dimensionalOS/ddtk@v0.27.2/mod.js"
+
+const app = new DimApp({ msgDecodeEndpoint: "../../gateways/dimos/msgs.js" })
+
+const pose = { header: { frame_id: "map" }, pose: { position: { x: 1.5, y: 0, z: 0 }, orientation: { w: 1 } } }
+goButton.onclick = () => app.call("MLSPlannerNative.go_to", { pose })
+stopButton.onclick = () => app.call("MLSPlannerNative.stop_navigation")
+```
+
+```yaml
+uses:
+    "@dimos-gateway": [GET /msgs.js, GET /active/modules, GET /active/modules/{id}/rpcs] # the GETs: only to list
+    "@zenoh-gateway": ">=0.5.1"
+zenoh:
+    default_permission: deny
+    read:
+        - { id: rpc, messages: [query, reply], key_exprs: ["dimos/rpc/**"], permission: allow }
+```
+
+`dimos/rpc/**` covers every module's methods (`stop` too), so only call from a click. Don't build `dimos/rpc/...` keys
+yourself: they change every run, and `dimos-desktop app check` flags it.
+
+**3. Call one as JSON** (from a server, or curl). Body `{args, kwargs}`; declare
+`"@dimos-gateway": [POST /active/modules/{id}/rpcs/{name}]`. A server uses `desktopUrl` from `DIMOS_APP`:
+
+```sh
+curl -X POST http://127.0.0.1:5555/gateways/dimos/active/modules/mlsplannernative/rpcs/stop_navigation \
+    -H 'content-type: application/json' -d '{"args": [], "kwargs": {}}'
+# {"ok": true, "result": null, "error": null}
+```
+
+**4. Errors.** JSON: a method that raised is `{"ok": false, "result": null, "error": "ValueError: ..."}`; an unknown
+module or RPC is a 404, and no answer in time a 500. dim-app rejects with a `DimRpcError` whose `code` is `exception`
+(the method raised: `typeName`, `traceback`), `no_answer` (nothing answered in 30 s, `timeoutMs` to change it, or no
+such instance) or `bad_reply`:
+
+```js
+try {
+    await app.call("MLSPlannerNative.stop_navigation")
+} catch (error) {
+    if (error instanceof DimRpcError) {
+        console.warn(error.code, error.message)
+    }
+}
+```
 
 ## 3. Examples
 
