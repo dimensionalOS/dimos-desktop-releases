@@ -65,54 +65,47 @@ and an app has no use for them.
 
 ## Skin, corners, insets
 
-- **Skin**: `html[data-skin="<id>"]`. Settings → Appearance picks it; the shell saves it in localStorage `portal.theme`
-  (Desktop's origin, so every app frame shares it; unset means `portal`). `color-scheme` comes with the skin, so native
+- **Skin**: `html[data-skin="<id>"]`. Settings → Appearance picks it; the shell saves it in localStorage `dimos.theme`
+  (Desktop's origin, so every app frame shares it; unset means the device's default, else `portal`). `color-scheme` comes with the skin, so native
   controls and scrollbars follow it.
 - **Corners**: Settings → Appearance also picks sharp or rounded corners in any skin (localStorage `portal.corners`,
-  `/api/ui-settings` `corners`: `theme` keeps each skin's own). The shell sets `html[data-corners="sharp"|"rounded"]`
-  and `--dim-corner-radius` (`0px` or `10px`) on every app frame (neither for `theme`), and posts
-  `{type: "dimos-corners", corners}`. `/theme.css` carries the rules: the radius tokens either way, and for sharp, every
-  corner squared (`border-radius: 0 !important`). Use the radius tokens and corners just work.
+  `/api/ui-settings` `corners`: `theme` keeps each skin's own). Desktop sets `html[data-corners="sharp"|"rounded"]`
+  and `--dim-corner-radius` (`0px` or `10px`) on every app's page itself (neither for `theme`). `/theme.css` carries the
+  rules: the radius tokens either way, and for sharp, every corner squared (`border-radius: 0 !important`). Use the
+  radius tokens and corners just work.
 - **Insets**: on a wide window Desktop's bottom bar (chat box, blueprint, dock) sits over the bottom of the app's frame.
-  The shell posts `{type: "dimos-inset", top, bottom, left, right}` (CSS pixels) on load, on every change, and when the
-  page asks with `{type: "dimos-inset-request"}` (to `parent`). On a phone the bar has its own rows, so `bottom` is 0.
-  The page turns it into `--dim-inset-top/bottom/left/right` on `:root` (0 outside Desktop; below): keep controls,
-  panels and the end of a scrolling list above `var(--dim-inset-bottom)`; backgrounds and 3D views may stay full-bleed.
+  Desktop sets `--dim-inset-top/bottom/left/right` (CSS pixels) inline on the page's `<html>` itself, on load and on
+  every change (0 outside Desktop, from `/theme.css`). On a phone the bar has its own rows, so `bottom` is 0. Keep
+  controls, panels and the end of a scrolling list above `var(--dim-inset-bottom)`; backgrounds and 3D views may stay
+  full-bleed. Script that needs a value reads it with `getComputedStyle(document.documentElement)` (a
+  `MutationObserver` on `<html>`'s `style` attribute says when it changed).
+
+A page never posts to or listens to the window around it: Desktop sets these on the page, and theme changes come as
+Desktop's bus events (below).
 
 ## Following the skin live
 
-dim-app's `theme.js` (v0.16+) does all of it: links `../../theme.css`, sets `data-skin` and `data-corners` from the
-saved keys and again on their `storage` event, and turns `dimos-inset` into `--dim-inset-*`. A plain page does the same
-in a few lines (the [simple-html](https://github.com/jeff-hykin/dim-example-html) example has them inline):
+The pick is localStorage on Desktop's origin, shared by every app's page, so a page hears it change as a `storage`
+event. A saved custom theme (new CSS) and the Theme Tweaker's live values are Desktop's bus events `themes` and
+`theme-preview` `{css}` (list them under `uses: "@desktop-gateway": events:`; a page without the zenoh-gateway follows
+them on `GET /gateways/desktop/ui/events`, and `GET /gateways/desktop/tweaker` → `preview` is what's previewed now).
+dim-app's `theme.js` (v0.29+) does all of it. A plain page that only follows the pick does it in a few lines (the
+[simple-html](https://github.com/jeff-hykin/dim-example-html) example has them inline):
 
 ```js
 function applyTheme() {
     try {
-        document.documentElement.dataset.skin = localStorage.getItem("portal.theme") || "portal"
-        const corners = localStorage.getItem("portal.corners")
-        if (corners === "sharp" || corners === "rounded") {
-            document.documentElement.dataset.corners = corners
-        } else {
-            delete document.documentElement.dataset.corners
-        }
+        document.documentElement.dataset.skin = localStorage.getItem("dimos.theme") || "portal"
     } catch {
         // no storage (outside Desktop): theme.css's :root, Portal, stays
     }
 }
 applyTheme()
 addEventListener("storage", applyTheme)
-addEventListener("message", ({ origin, data }) => {
-    if (origin === location.origin && data?.type === "dimos-inset") {
-        for (const side of ["top", "bottom", "left", "right"]) {
-            document.documentElement.style.setProperty(`--dim-inset-${side}`, `${data[side] ?? 0}px`)
-        }
-    }
-})
-parent.postMessage({ type: "dimos-inset-request" }, location.origin)
 ```
 
 In React, use [dimos-react](https://github.com/dimensionalOS/dimos-react): wrap the root in `<AppProvider>` (or just
-`<DimThemeProvider>`) and it does all of the above, insets and corners included, following the saved skin live. That's
+`<DimThemeProvider>`) and it does all of the above, following the saved skin live. That's
 what the [deno-server](https://github.com/jeff-hykin/dim-example-deno) example's
 [`src/main.tsx`](https://github.com/jeff-hykin/dim-example-deno/blob/main/src/main.tsx) does (it vendors dimos-react
 with `deno task vendor-dimos-react <tag>`). `useTheme()` gives `{skin, corners, dark, colors}`; a canvas or WebGL view

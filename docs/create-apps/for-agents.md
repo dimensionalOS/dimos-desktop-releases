@@ -76,7 +76,8 @@ own machine, `rsync` it over and hot-load it ([edge-compute.md](edge-compute.md)
   (`import { decodeMessage, geometry_msgs } from "../../dimos/msgs.js"`, `decodeMessage(zenohMessage)`,
   `geometry_msgs.Twist.encode({ linear: { x: 0.3 } })`); declare `"@dimos-gateway": [GET /msgs.js]`; a bundled page
   loads it with a runtime `import(new URL("../../dimos/msgs.js", location.href).href)`.
-- `POST /api/notifications` `{ title, body, kind }`; `POST /api/open-app`; from a page,
-  `parent.postMessage({ dimosShell: 1, type: "open_app", app }, location.origin)`.
+- `POST /gateways/desktop/ui/notifications` `{ title, body, kind }` (kind `toast`: a short line, not kept);
+  `POST /gateways/desktop/ui/apps/{pkg}/open` `{path?}`; `POST /gateways/desktop/ui/chat` `{text, send?}`. A page never
+  posts to the window around it: these are the endpoints, declared under `uses: "@desktop-gateway"`.
 - Another app's `provides:` endpoints at `/apps/<other>/...` (declare them under `uses: <other>:`; that app must be
   installed).

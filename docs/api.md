@@ -90,11 +90,10 @@ that finds one) starts the queue again. Errors are one readable sentence plus `e
 upload is also remembered by path in `<DIMOS_HOME>/desktop/uploaded.json`, which clearing the list doesn't touch:
 `GET /dimos/uploads/uploaded` says which recordings are in the cloud (for a link instead of an upload button), and
 `changed` says the file is different now (its size or modification time). An app can run the login itself (`POST`, show
-`code`, open `urlComplete` in a new tab, poll `GET`) or put `/dimos/cloud/login/page` in an iframe, which does that and
-posts
-`{ type: "dimos-cloud-login", state: "loggedIn" | "loggedOut" | "approved" | "denied" | "expired" | "failed" |
-"cancelled", email }`
-to its parent. The console's own page can't be framed (its sign-in sends `X-Frame-Options: DENY`), so the approval
+`code`, open `urlComplete` in a new tab, poll `GET`) or put `/dimos/cloud/login/page` in an iframe, which does that; the
+app follows the outcome as the dimos gateway's `cloud-login` bus event (`<ns>/dimos/events/cloud-login`, declared under
+`uses: "@dimos-gateway": events:`), never a message from the frame (it still posts `{type: "dimos-cloud-login", ...}`
+for apps from before). The console's own page can't be framed (its sign-in sends `X-Frame-Options: DENY`), so the approval
 always happens in a new tab or another device. `<ns>/dimos/events/upload` carries `{ type: "upload", upload }` on every
 change (progress a few times a second), `{ type: "uploads", waitingForLogin }`, `{ type: "upload-removed", id }` and
 `{ type: "cloud-login", login }`.

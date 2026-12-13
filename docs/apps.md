@@ -203,6 +203,64 @@ below). A declared cache only takes effect once nix.conf trusts it (the install 
 the one sudo command; the dimOS caches are trusted by the installer); otherwise the app builds from source. The list is
 checked when the app is installed, updated or switched and shown in the App Store, and enforced at runtime (below).
 
+### `frontend:` — what the pages use of Desktop's page (spec v1.11)
+
+What an app's pages use of Desktop's page that isn't an endpoint, each name with what it's used for:
+
+```yaml
+spec-version: v1.11
+frontend:
+    css: # Desktop's CSS variables the pages read (the theme's, and the layout ones Desktop sets on the page's <html>)
+        --dimos-desktop--primary--bg--page: the page behind every panel
+        --dim-inset-bottom: [keeps STOP above Desktop's dock, keeps the list's end visible]
+    storage: # localStorage / sessionStorage keys outside the app's own `<name>.`, shared on purpose (`x.*` a prefix)
+        ${DIMOS_APP.name}-editor.layout:
+            description: the layout this app and its editor both write
+            schema: { type: object, required: [panels] } # a JSON Schema (YAML or JSON) of the value, written as JSON
+    cookies: # cookies outside the app's own `<name>.` its server is sent
+        shared.token: the sign-in both apps use
+```
+
+- **Every app's page is on Desktop's one origin**, so they share storage and cookies: start every key and cookie with
+  the app's name and a dot (`my-app.layout`). Desktop forwards an app's server only its own cookies and the ones listed
+  under `cookies:`. Desktop's theme keys (`dimos.theme`, ...) need no listing.
+- **A purpose** (here, and everywhere the spec takes one: a `uses:` endpoint's, an `env:` value's, `when:`,
+  `description:`) is one line of text or a list of lines.
+- **Names may say `${DIMOS_APP.name}`**, the app's install name (the only field a name may use). `$$` is a literal `$`,
+  so `$${x}` is a literal `${x}`; any other `${...}` is an error.
+- `app check` flags a variable read but not listed (or listed but no longer read), a key or cookie that's neither the
+  app's own nor listed, and a write of a key with a `schema:` that isn't `JSON.stringify`'d (what an entry is for is
+  optional, and worth saying). v1.10's `uses: "@css": [...]` and `"@storage": [...]` lists are still read.
+
+### `uses: <name>: events:` — the bus events the pages listen for (spec v1.11)
+
+Desktop's events (`<ns>/desktop/events/<type>`) and the dimos gateway's (`<ns>/dimos/events/<type>`) are listed under
+their provider, like endpoints ([events.md](events.md) has every type and its payload):
+
+```yaml
+uses:
+    "@desktop-gateway":
+        endpoints: [POST ui/notifications]
+        events:
+            themes: [fetches /theme.css again when a custom theme is saved]
+            theme-preview: { description: wears the tweaker's live values, fields: [css] }
+    "@dimos-gateway":
+        events: { cloud-login: starts uploads once signed in }
+```
+
+A type is a purpose, or `{description, optional, fields}` (`fields`: the payload's top-level fields it relies on;
+`optional: true`: it works without it). Declaring an event grants the pages its zenoh key: no `zenoh:` rule is needed
+for it. A Desktop that doesn't publish a declared event (or a field of it) shows the app as out of date there; `app
+check` flags a page that names an event key it doesn't list.
+
+### Sub-specs: a section that versions itself
+
+A section may carry its own version so its shape can change later without a new top-level spec:
+`{spec-version: vX.Y.Z, ...body}`. A section written without one is that sub-spec's v0.0.1. Desktop reads each version
+it knows into today's form (an older body is upgraded as it's read); a version it doesn't know is an error that says to
+update Desktop. The top-level `spec-version` only says which sections exist. Sub-specs so far, all at v0.0.1:
+`frontend.css`, `frontend.storage`, `frontend.cookies`, `uses.events`.
+
 ### Compatibility: dimos.yaml never breaks
 
 - **Additive only.** A new feature is a new optional key (or a new optional field inside one). A key is never removed or
@@ -230,6 +288,12 @@ checked when the app is installed, updated or switched and shown in the App Stor
   | v1.3 | `provides:` is an OpenAPI 3.1 document, its private paths in `x-private:` (the old shorthand still reads)                    |
   | v1.4 | `uses: "@desktop-gateway"` paths are relative to `/gateways/desktop/`, and built-in apps (`@launcher`) are used like any app |
   | v1.5 | `uses: <name>: env:`, the values an app needs of that provider's environment                                                 |
+  | v1.6 | `optional: true` on a `uses:` endpoint                                                                                       |
+  | v1.7 | `fields: {request, response}` on a `uses:` endpoint                                                                          |
+  | v1.8 | `dev:`, how Desktop serves the app live while its source is edited                                                          |
+  | v1.9 | `theme: 2`: the pages read only the `--dimos-desktop--…` theme variables                                                     |
+  | v1.10 | `uses: "@css"` and `"@storage"` (now `frontend:`), and `"@desktop-shell"` (deprecated in v1.11)                             |
+  | v1.11 | `frontend:` (css, storage, cookies), `uses: <name>: events:`, sub-specs, `${DIMOS_APP.name}` in names, purposes as lists   |
 
   Two of those change the meaning of a file rather than only adding a key, so re-stamping a file's `spec-version:`
   without reading them is a mistake: v1.2 turns "every page may do anything on zenoh" into "nothing but what `zenoh:`
@@ -451,17 +515,25 @@ keys, sizes and the snapshot + live pattern: [events.md](events.md).
 
 ## The page and the shell: insets, opening apps
 
-An app's page runs in an iframe that fills Desktop's app layer. On a desktop-width window the shell's bottom bar (the
-chat box at its left, the blueprint in its middle, the dock at its right) sits over the frame's bottom edge; the shell
-posts how much as `{type: "dimos-inset", top, bottom, left, right}`, which becomes `--dim-inset-*`: keep controls above
+An app's page runs in an iframe that fills Desktop's app layer, and it **never talks to the window around it**: no
+`parent.postMessage`, no `window.top` / `window.parent`, no `addEventListener("message")` for Desktop's messages (`app
+check` flags each, with what to use instead). On a desktop-width window the shell's bottom bar (the chat box at its
+left, the blueprint in its middle, the dock at its right) sits over the frame's bottom edge; Desktop sets how much as
+`--dim-inset-top`, `-bottom`, `-left`, `-right` inline on the page's `<html>` itself (and `--dim-corner-radius` and
+`data-corners` for the window's corners), so a page needs no code for them: keep controls above
 `var(--dim-inset-bottom)`. Theme, corners and insets (apps look like Desktop in every skin, from Desktop's `/theme.css`
 tokens, with no theme switch of their own): [create-apps/themes.md](create-apps/themes.md).
 
-A page opens another app (or a built-in: `launcher`, `appstore`, `settings`) in the same window with
-`parent.postMessage({dimosShell: 1, type: "open_app", app, path}, location.origin)`; `app` is the install name. From a
-backend, or a page outside the shell, it's `POST /gateways/desktop/ui/apps/<name>/open` (the window the user used
-last, [agent.md](agent.md)).
-To open the Launcher filtered, give it a deep-link path: `{…, app: "launcher", path: "?needs=cmd_vel"}` (blueprints with
+A page asks Desktop for things through endpoints, declared under `uses: "@desktop-gateway"` like any other:
+
+- open another app (or a built-in: `launcher`, `appstore`, `settings`): `POST /gateways/desktop/ui/apps/<name>/open
+  {path?}`, in the window the user used last (the one they clicked in);
+- a toast: `POST /gateways/desktop/ui/notifications {title, kind: "toast"}` (a short line on screen, not kept);
+- put text in the agent's chat box: `POST /gateways/desktop/ui/chat {text, send?, keepOpen?}`;
+- follow what changes: Desktop's bus events (`uses: <name>: events:`), e.g. `themes`, `theme-preview`, `ui-settings`,
+  and the dimos gateway's `cloud-login`.
+
+To open the Launcher filtered, give it a deep-link path: `{path: "?needs=cmd_vel"}` (blueprints with
 a module whose input or output name contains it, e.g. `tele_cmd_vel`; also `q=`, `robot=`, `blueprint=` to select one,
 `all=1`; a link sets what it names and clears the other filters). dim-app's `openApp(id, params)` and `appInstalled(id)`
 wrap this (`openApp("launcher", { query, robot, stream, selected })` puts those in the link as `q`, `robot`, `needs`,
@@ -479,8 +551,8 @@ asked, or its 3D comes out empty while nothing moves: `addEventListener("dimos-c
 ## An app in a window of its own: `app standalone`
 
 `dimos-desktop app standalone <app>` opens an installed app as its own window, without Desktop's shell around it:
-`/?view=standalone&app=<app>` frames the app's page as the shell does (same origin, its `dimosShell` messages and
-`dimos-inset` still answered) and shows nothing of Desktop's but its notifications, the banners as they arrive and the
+`/?view=standalone&app=<app>` frames the app's page as the shell does (same origin, its endpoints answered the same)
+and shows nothing of Desktop's but its notifications, the banners as they arrive and the
 panel of them all. Nothing in the window takes a click: moving the pointer **fast** into the window's top-right corner
 opens the panel, while moving there slowly is reaching for what the app has in that corner, and the click goes through.
 The panel closes on Esc, a click away or the pointer leaving it. A notification's button for this app opens it here;
