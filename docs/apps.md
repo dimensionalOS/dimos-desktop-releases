@@ -253,13 +253,49 @@ A type is a purpose, or `{description, optional, fields}` (`fields`: the payload
 for it. A Desktop that doesn't publish a declared event (or a field of it) shows the app as out of date there; `app
 check` flags a page that names an event key it doesn't list.
 
+### `uses: "@dimos-gateway": topics:` and `rpcs:` — the streams and module calls the pages use (spec v1.11)
+
+What the pages read and write on dimos's streams, and the module RPCs they call, by what they touch on the **decoded**
+message (what msgs.js gives a page), never the LCM type:
+
+```yaml
+uses:
+    "@dimos-gateway":
+        topics:
+            drive: # a role: the key it uses unless the user remaps it
+                key: "**/tele_cmd_vel"
+                for: drives from the sticks
+                writes:
+                    linear.{x,y,z}: number
+                    angular.{x,y,z}: number
+            "**/tf": # presence only: that the key exists is what matters
+                for: picks which robot model files to fetch
+            "**/odom":
+                reads:
+                    pose.pose.position.{x,y}: number
+                    header.frame_id: string?
+            "**/front_camera": { video: true, for: the camera panel }
+        rpcs:
+            "*/Navigator.plan_to": { for: Go to, sends: { x: number, y: number } }
+```
+
+- **An entry is keyed by its key pattern** (zenoh-style: `*` one chunk, `**` any; `${DIMOS_APP.name}` allowed), or by a
+  **role** with `key:` the pattern it uses by default; a role's key is the user's remapped one when they set it.
+- **A field path** is what the page touches: `a.b`, `a[].b` (each item of an array), `a.{x,y,z}` (several, last part
+  only). Types: `string`, `number`, `boolean`, `object`, `array`, `bytes`, with `?` when it may be missing.
+- **Presence only**: an entry with just `for:` says the key existing matters (no fields are checked).
+- **`rpcs:`** are `<instance>.<method>` (or `*/Class.<method>`, any instance of the class), with `sends` and `reads`.
+- The pages' zenoh access is **derived** from these (reads and presence: subscribe; writes: put; rpcs:
+  `dimos/rpc/**`), so the `zenoh:` section is only for what these don't say (it is still read).
+- Both are sub-specs (`dimos-topics`, `dimos-rpcs`, v0.0.1).
+
 ### Sub-specs: a section that versions itself
 
 A section may carry its own version so its shape can change later without a new top-level spec:
 `{spec-version: vX.Y.Z, ...body}`. A section written without one is that sub-spec's v0.0.1. Desktop reads each version
 it knows into today's form (an older body is upgraded as it's read); a version it doesn't know is an error that says to
 update Desktop. The top-level `spec-version` only says which sections exist. Sub-specs so far, all at v0.0.1:
-`frontend.css`, `frontend.storage`, `frontend.cookies`, `uses.events`.
+`frontend.css`, `frontend.storage`, `frontend.cookies`, `uses.events`, `dimos-topics`, `dimos-rpcs`.
 
 ### Compatibility: dimos.yaml never breaks
 
