@@ -111,6 +111,12 @@ what the [deno-server](https://github.com/jeff-hykin/dim-example-deno) example's
 with `deno task vendor-dimos-react <tag>`). `useTheme()` gives `{skin, corners, dark, colors}`; a canvas or WebGL view
 that needs a token's value reads it from `useThemeColors()`.
 
+**Deprecated, still working:** before spec v1.11 the shell posted a page `{type: "dimos-theme", ...}`,
+`{type: "dimos-inset", top, bottom, left, right}` and `{type: "dimos-corners", corners}` messages, and a page asked
+with `dimos-theme-hello` and `dimos-inset-request` posted to `parent`. Desktop still answers and posts all of them, so
+an app built on an older dim-app or dimos-react keeps working unchanged; new code uses the variables and bus events
+above, and `app check` warns where a page still uses the old messages.
+
 ## Rules
 
 1. **Only tokens.** Every color, background, border, radius, shadow and font is a `var(--token)`. No hex or `rgb()`

@@ -340,7 +340,8 @@ option). Resource loads (pages, frames, scripts, images) aren't judged either: o
 `dimos-desktop app check <repo dir | installed app>` runs the same check before the app does: its dimos.yaml parses,
 nothing it requires of an installed app is private there, and its source (string literals in its `.js/.ts/.py/...`,
 outside tests) names no endpoint or outside origin its dimos.yaml doesn't declare (each reported with the `uses:` name
-it goes under), and it uses no deprecated key or unknown `@name`. It exits 1 when it finds something (for an app's CI).
+it goes under), and it uses no unknown `@name`. It exits 1 when it finds something (for an app's CI). An old way that still works (a
+deprecated key, a page posting to Desktop's window) is printed as a warning and doesn't fail it.
 It reads literals, so a path built at runtime can slip past it; the runtime check is the rule.
 
 `--run` also starts its built server (`./result/bin/dimos-app-server`, so `nix build .#dimosApp` first; a build is too
@@ -517,7 +518,9 @@ keys, sizes and the snapshot + live pattern: [events.md](events.md).
 
 An app's page runs in an iframe that fills Desktop's app layer, and it **never talks to the window around it**: no
 `parent.postMessage`, no `window.top` / `window.parent`, no `addEventListener("message")` for Desktop's messages (`app
-check` flags each, with what to use instead). On a desktop-width window the shell's bottom bar (the chat box at its
+check` warns on each, with what to use instead). The old way (a page posting `dimosShell` messages to the shell,
+the `dimos-theme`, `dimos-inset` and `dimos-corners` messages the shell posts to it) is deprecated but still works:
+Desktop keeps answering and posting them, so an app built on an older dim-app or dimos-react runs unchanged. On a desktop-width window the shell's bottom bar (the chat box at its
 left, the blueprint in its middle, the dock at its right) sits over the frame's bottom edge; Desktop sets how much as
 `--dim-inset-top`, `-bottom`, `-left`, `-right` inline on the page's `<html>` itself (and `--dim-corner-radius` and
 `data-corners` for the window's corners), so a page needs no code for them: keep controls above
