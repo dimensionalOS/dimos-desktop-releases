@@ -17,6 +17,20 @@ Three version numbers decide what an app can use, and they move independently:
 file at a newer spec minor still installs on an older Desktop. So nothing here is urgent; it is what to pick up when
 you next touch an app. The one thing that *is* worth doing promptly is anything under **Do this** below.
 
+## Desktop 0.2.298 · spec v1.11 · dim-app v0.29.1 · dimos-react v0.5.1
+
+Nothing to do now: every old way below still works, deprecated. Move to the new one when you next touch the app.
+
+- **A page talks to Desktop through endpoints and bus events, not the window around it.** Open an app with
+  `POST ui/apps/{pkg}/open`, a toast with `POST ui/notifications {kind: toast}`, the agent chat with `POST ui/chat`;
+  theme changes are the bus events `themes` and `theme-preview`; insets and corners are `--dim-inset-*` and
+  `--dim-corner-radius` that Desktop sets on the page's `<html>`. The old `dimosShell` posts and the `dimos-theme`,
+  `dimos-inset` and `dimos-corners` messages are deprecated: Desktop still answers and posts them.
+- **`frontend:`** lists the Desktop CSS variables a page reads (`css:`), its shared storage keys (`storage:`) and
+  cookies (`cookies:`), each with what it's for. v1.10's `uses: "@css"`, `"@storage"` and `"@desktop-shell"` are
+  deprecated, still read.
+- **`dimos-desktop app check`** prints the deprecated ways as warnings and passes; only real findings fail it.
+
 ## Desktop 0.2.229 · spec v1.5 · dim-app v0.26.0 · gateway API 8.2.0
 
 **Do this:** add `uses: <provider>: env:` to your `dimos.yaml` listing the `DIMOS_APP` values your server reads, and
